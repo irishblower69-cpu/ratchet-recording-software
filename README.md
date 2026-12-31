@@ -34,13 +34,15 @@ Windows may warn about an unknown publisher, because the program is not signed.
 
 ## Build it yourself
 
-Install Rust, the Visual Studio C++ build tools and OBS Studio 33, then run:
+Install Rust and the Visual Studio C++ build tools, clone this project into any folder, then run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-The finished app is in the `app` folder. `build.ps1` copies the engine files from your OBS install and does not change it.
+The finished app is in the `app` folder. The engine files are copied from OBS Studio 33.0.3 if you have it, otherwise downloaded from this project's first release and checked. Nothing depends on where the folder is.
+
+`python tests/check_portable.py app` looks inside every built file for folders or addresses that belong to one PC.
 
 ## License
 

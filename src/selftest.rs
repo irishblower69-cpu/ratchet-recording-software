@@ -9,6 +9,7 @@ pub fn run(s: Arc<Mutex<Studio>>, a: &[String], all: bool) {
     let log = std::cell::RefCell::new(String::new());
     let say = |t: String| { log.borrow_mut().push_str(&(t + "\n")); let _ = std::fs::write(&out, &*log.borrow()); };
     let mut s = s.lock().unwrap();
+    say(format!("recordings folder {}", s.cfg.folder));
     s.cfg.folder = dir.to_string_lossy().into_owned();
     say(format!("encoders {:?} missing {:?}", s.e.encoders.iter().map(|e| &e.name).collect::<Vec<_>>(), s.e.missing));
     fn wait(s: &mut Studio, ms: u64) { let t = Instant::now(); while t.elapsed() < Duration::from_millis(ms) { s.tick(); std::thread::sleep(Duration::from_millis(30)); } }
@@ -59,6 +60,24 @@ pub fn run(s: Arc<Mutex<Studio>>, a: &[String], all: bool) {
     wait(&mut s, 1500);
     stop(&mut s);
     say(format!("area: canvas {:?} note {:?} file {:?}", s.status().canvas, s.note, s.last_file));
+    }
+    if a.get(1).is_some_and(|x| x == "follow") {
+        let Some(t) = s.targets(Kind::App).into_iter().find(|x| crate::win::parts(&x.1).1.eq_ignore_ascii_case(&a[2])) else { return say("app not found".into()) };
+        s.cfg.width = 1280; s.cfg.height = 720; s.cfg.fps = 60; s.cfg.mic.on = false;
+        s.sources().clear();
+        s.add(Kind::App, "Picked", &t.1, [0; 4]);
+        s.apply();
+        s.toggle_record();
+        let began = Instant::now();
+        let mut seen = String::new();
+        while began.elapsed().as_secs() < 13 {
+            wait(&mut s, 50);
+            let now = crate::win::front_window().map(|w| crate::win::parts(&w.1)).filter(|p| p.1.eq_ignore_ascii_case(&a[2])).map(|p| p.0).unwrap_or("another program".into());
+            if now != seen { say(format!("{:5.2}s in front: {now}", began.elapsed().as_secs_f32())); seen = now; }
+        }
+        let st = s.status();
+        stop(&mut s);
+        return say(format!("late {}, skipped {}, {:?}\ndone", st.late, st.skipped, s.note));
     }
     if a.get(1).is_some_and(|x| x == "long") {
         s.cfg.width = 2560; s.cfg.height = 1440; s.cfg.fps = 165;

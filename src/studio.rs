@@ -128,10 +128,11 @@ impl Studio {
             note = Some(("Your settings file could not be read, so the defaults are used. The old one is kept as settings-unreadable.json.".to_string(), true));
         }
         let mut cfg = read.unwrap_or_default();
-        if cfg.folder.is_empty() || !Path::new(&cfg.folder).is_dir() {
-            let near = app.parent().map(|p| p.join("Recordings")).unwrap_or(app.join("Recordings"));
-            cfg.folder = near.to_string_lossy().into_owned();
-        }
+        // A folder next to the app is stored without its drive, so the app can be moved or copied to another PC.
+        let home = app.parent().unwrap_or(app);
+        let full = home.join(if cfg.folder.is_empty() { "Recordings" } else { &cfg.folder });
+        let known = Path::new(&cfg.folder).is_relative() || full.is_dir();
+        cfg.folder = if known { full } else { home.join("Recordings") }.to_string_lossy().into_owned();
         let mut s = Studio { e, cfg, dir, monitors: vec![], note, last_file: None, sources: HashMap::new(), follow: HashMap::new(), looked: Instant::now(), items: vec![], scene: None, desktop: None, mic: None, sound: None,
             shared: None, rec: None, replay: None, live: None, paused: false, canvas: (0, 0), video: (0, 0, 0), base: (0, 0, 0), live_at: Instant::now(), live_rate: (Instant::now(), 0, 0.0),
             stopping: false, live_stopping: false, replay_stopping: false, saved: None, went_live: false };
@@ -151,7 +152,9 @@ impl Studio {
     pub fn save(&self) {
         let p = self.dir.join("settings.json");
         let t = p.with_extension("tmp");
-        if let Ok(j) = serde_json::to_string_pretty(&self.cfg) { if std::fs::write(&t, j).is_ok() { let _ = std::fs::rename(&t, &p); } }
+        let mut c = self.cfg.clone();
+        if let Ok(near) = Path::new(&c.folder).strip_prefix(self.dir.parent().unwrap_or(&self.dir)) { c.folder = near.to_string_lossy().into_owned(); }
+        if let Ok(j) = serde_json::to_string_pretty(&c) { if std::fs::write(&t, j).is_ok() { let _ = std::fs::rename(&t, &p); } }
     }
     pub fn say(&mut self, s: impl Into<String>, bad: bool) { self.note = Some((s.into(), bad)); }
 
@@ -195,8 +198,9 @@ impl Studio {
                 d.s("monitor_id", &id).b("capture_cursor", s.cursor)
             }
             Kind::Area => d.s("monitor_id", self.monitor_of(s.area).map(|m| m.id.as_str()).unwrap_or("")).b("capture_cursor", s.cursor),
-            Kind::Window => d.s("window", &s.target).b("cursor", s.cursor).b("capture_audio", s.own_sound),
-            Kind::App => d.s("window", self.follow.get(&s.id).map(|f| f.1.as_str()).unwrap_or(&s.target)).i("priority", 2).b("cursor", s.cursor).b("capture_audio", s.own_sound),
+            // Method 2 is Windows' own window capture. The older one freezes when a window hangs off the screen edge.
+            Kind::Window => d.i("method", 2).s("window", &s.target).b("cursor", s.cursor).b("capture_audio", s.own_sound),
+            Kind::App => d.i("method", 2).s("window", self.follow.get(&s.id).map(|f| f.1.as_str()).unwrap_or(&s.target)).i("priority", 2).b("cursor", s.cursor).b("capture_audio", s.own_sound),
             Kind::Game if s.target == "any" => d.s("capture_mode", "any_fullscreen").b("capture_cursor", s.cursor),
             Kind::Game => d.s("capture_mode", "window").s("window", &s.target).b("capture_cursor", s.cursor).b("capture_audio", s.own_sound),
             Kind::Camera => d.s("video_device_id", &s.target),

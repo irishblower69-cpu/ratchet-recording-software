@@ -11,4 +11,5 @@ Hotkeys (change them on the Hotkeys tab):
   Ctrl + Shift + F11   save a replay
 
 Recordings go to the "Recordings" folder next to this one, unless you pick another on the Video tab.
-Your settings are in settings.json. Delete that file before giving the folder to someone else.
+You can move or copy the folder any time; the app finds its files wherever it is.
+Your settings are in settings.json, and logs has technical notes. Delete both before giving the folder to someone else.
