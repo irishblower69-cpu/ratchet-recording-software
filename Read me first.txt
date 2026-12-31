@@ -1,0 +1,14 @@
+RATCHET RECORDING SOFTWARE
+
+Start "Ratchet Recording Software.exe". Nothing needs installing: copy this whole folder to any 64-bit Windows 10 or 11 PC.
+
+On a new PC: update the graphics driver, open the app, go to "Speed test" and press "Start the test".
+It picks an NVIDIA, AMD or Intel graphics card by itself, and uses the processor if there is none.
+
+Hotkeys (change them on the Hotkeys tab):
+  Ctrl + Shift + F9    start or stop recording
+  Ctrl + Shift + F10   pause or resume
+  Ctrl + Shift + F11   save a replay
+
+Recordings go to the "Recordings" folder next to this one, unless you pick another on the Video tab.
+Your settings are in settings.json. Delete that file before giving the folder to someone else.

@@ -1,0 +1,47 @@
+# Ratchet Recording Software
+
+A free screen recorder and live streamer for Windows from the DeadRAC project. Written in Rust, laid out like OBS, styled after the DeadRAC in-game menu. No time limit, no size limit, no watermark.
+
+![Video settings](docs/video.png)
+
+## Get it
+
+Download the zip from [Releases](../../releases), unpack it anywhere and start **Ratchet Recording Software.exe**. Nothing needs installing. Windows 10 or 11, 64-bit.
+
+Windows may warn about an unknown publisher, because the program is not signed.
+
+## What it does
+
+- **Record** the whole screen, part of it (drag a frame, move it while recording), one window, a whole app, or a game
+- **Click the window or app you want** on the screen, and record only that program's sound if you like
+- **1440p at 120 or 165 fps, 4K at 60**, or any other size and frame rate
+- **Go live** to Twitch, YouTube, Kick or any RTMP server, at a different size and bitrate than your recording
+- **Replay buffer**: save the last 15 seconds to 5 minutes after something good happens
+- **Scenes** with cameras, pictures and text on top
+- **Desktop sound and microphone** with volume, mute, level meters, noise removal and separate tracks
+- **Pause, hotkeys that work in games, MP4, MKV or MOV, file splitting, missed-frame counter**
+- **Finds the best encoder in your PC**: NVIDIA, AMD or Intel graphics, or the processor
+- **Speed test** that shows what your PC can record smoothly
+
+![Adding a source](docs/add-source.png)
+
+## Good to know
+
+- Recording faster than your screen refreshes repeats frames. Real 165 fps needs a 165 Hz screen or a game source running that fast.
+- Copy-protected video, such as Netflix, records as a black picture.
+- Tested on an NVIDIA RTX 3060 Ti and on the processor. AMD and Intel encoding is built in but not tested yet.
+- Your stream key is encrypted for your Windows account and never leaves your PC except to the service you stream to.
+
+## Build it yourself
+
+Install Rust, the Visual Studio C++ build tools and OBS Studio 33, then run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+The finished app is in the `app` folder. `build.ps1` copies the engine files from your OBS install and does not change it.
+
+## License
+
+GPL v2 or later, see [LICENSE](LICENSE). Capture, encoding and streaming use the [OBS](https://obsproject.com) engine; see [THIRD_PARTY.md](THIRD_PARTY.md). Not made or endorsed by the OBS Project.
