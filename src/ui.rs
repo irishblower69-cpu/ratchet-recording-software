@@ -134,7 +134,7 @@ pub fn run(s: Arc<Mutex<Studio>>, page: usize) -> eframe::Result {
         look(&cc.egui_ctx);
         cc.egui_ctx.set_zoom_factor(zoom);
         let child = match cc.window_handle().map(|h| h.as_raw()) { Ok(RawWindowHandle::Win32(h)) => Some(win::Child::new(h.hwnd.get())), _ => None };
-        let view = child.as_ref().and_then(|c| Preview::new(c.0 as *mut _, 16, 16));
+        let view = child.as_ref().and_then(|c| Preview::new(c.0 as *mut _, 16, 16, true));
         let (tx, rx) = channel();
         Ok(Box::new(App { smooth: Default::default(), s, page, child, view, sel: None, draft: None, key: None, show_key: false, tx, rx, drag: None, sounds: vec![], rename: None, dirty: true, closing: false, looked: false, ask_close: false, sure: None, seen: std::time::Instant::now(),
             #[cfg(feature = "drive")]
@@ -218,7 +218,7 @@ impl eframe::App for App {
         });
         TopBottomPanel::bottom("status").frame(Frame::new().fill(INK).inner_margin(Margin::symmetric(16, 7))).show(ctx, |ui| self.status(ui, s, &st));
         if self.page == 0 && self.draft.is_none() {
-            TopBottomPanel::bottom("docks").exact_height(240.0).frame(Frame::new().fill(PANEL).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 6 })).show(ctx, |ui| self.docks(ui, s, &st));
+            TopBottomPanel::bottom("docks").exact_height(266.0).frame(Frame::new().fill(PANEL).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 6 })).show(ctx, |ui| self.docks(ui, s, &st));
         }
         let mut hole = None;
         CentralPanel::default().frame(Frame::new().fill(PANEL).inner_margin(Margin::symmetric(12, 8))).show(ctx, |ui| {
@@ -424,6 +424,10 @@ impl App {
                 if button(ui, "Recordings", Look::Plain, half).on_hover_text("Open the folder with your recordings").clicked() { let _ = std::fs::create_dir_all(&s.cfg.folder); let _ = std::process::Command::new("explorer").arg(&s.cfg.folder).spawn(); }
                 if button(ui, "Quality", Look::Plain, half).on_hover_text("Size, frame rate and bitrate").clicked() { self.page = 1; }
             });
+            let open = win::preview_shown();
+            if button(ui, if open { "Close preview window" } else { "Preview window" }, if open { Look::Picked } else { Look::Plain }, vec2(w, 30.0)).on_hover_text("Shows the live picture in its own window on top of everything. Recordings and streams cannot see that window.").clicked() {
+                if open { win::preview_close(); } else if !win::preview_open(win::preview_at().or(s.cfg.preview)) { s.note = Some(("The preview window needs Windows 10 version 2004 or newer. On this PC it would show up in your recordings.".into(), true)); }
+            }
         });
     }
     fn source_page(&mut self, ui: &mut Ui, s: &mut Studio, ctx: &Context) {

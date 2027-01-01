@@ -10,6 +10,8 @@ Hotkeys (change them on the Hotkeys tab):
   Ctrl + Shift + F10   pause or resume
   Ctrl + Shift + F11   save a replay
 
+Preview window button: shows the live picture in its own window. Recordings and streams cannot see it.
+
 Smooth video tab: add videos, pick a size and your graphics card or cards, press "Make it smooth".
 The 60 fps copies go to "Smooth 60 fps" in your recordings folder. Your originals are not changed.
 

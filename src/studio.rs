@@ -63,14 +63,14 @@ pub struct Config {
     pub desktop: Sound, pub mic: Sound,
     pub replay_secs: i64,
     pub keys: [(usize, u32); 4],
-    pub smooth: crate::smooth::Choice,
+    pub smooth: crate::smooth::Choice, pub preview: Option<win::Area>,
 }
 impl Default for Config {
     fn default() -> Self {
         Config { scenes: vec![], scene: 0, next_id: 1, match_source: false, width: 1920, height: 1080, fps: 60, encoder: "auto".into(), rate: 0, quality: 20, mbps: 60, effort: 1,
             folder: String::new(), format: "mp4".into(), split_min: 0, audio_kbps: 192, separate_tracks: false,
             service: 0, server: String::new(), key: String::new(), stream_encoder: "auto".into(), stream_kbps: 6000, stream_height: 1080,
-            desktop: Sound::default(), mic: Sound::default(), replay_secs: 30, keys: [(4, 0x78), (4, 0x79), (4, 0x7A), (0, 0)], smooth: Default::default() }
+            desktop: Sound::default(), mic: Sound::default(), replay_secs: 30, keys: [(4, 0x78), (4, 0x79), (4, 0x7A), (0, 0)], smooth: Default::default(), preview: None }
     }
 }
 /// name, server, note

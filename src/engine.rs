@@ -328,13 +328,14 @@ pub fn fit(cx: f32, cy: f32) -> [f32; 4] {
     let k = (cx / w).min(cy / h);
     [(cx - w * k) / 2.0, (cy - h * k) / 2.0, w * k, h * k]
 }
-extern "C" fn draw(_: P, cx: u32, cy: u32) {
+extern "C" fn draw(plain: P, cx: u32, cy: u32) {
     let (w, h) = (CANVAS[0].load(Relaxed) as f32, CANVAS[1].load(Relaxed) as f32);
     let v = fit(cx as f32, cy as f32);
     unsafe {
         gs_ortho(0.0, w, 0.0, h, -100.0, 100.0);
         gs_set_viewport(v[0] as i32, v[1] as i32, v[2] as i32, v[3] as i32);
         obs_render_main_texture();
+        if !plain.is_null() { return; } // the separate preview has no outline
         let o: Vec<f32> = OUTLINE.iter().map(|a| f32::from_bits(a.load(Relaxed))).collect();
         if o[2] < 1.0 { return; }
         let t = (w / v[2] * 2.0).max(1.0);
@@ -352,11 +353,11 @@ extern "C" fn draw(_: P, cx: u32, cy: u32) {
     }
 }
 impl Preview {
-    pub fn new(hwnd: P, w: u32, h: u32) -> Option<Preview> {
+    pub fn new(hwnd: P, w: u32, h: u32, outline: bool) -> Option<Preview> {
         unsafe {
             let d = obs_display_create(&InitData { hwnd, cx: w, cy: h, num_backbuffers: 0, format: 5, zsformat: 0, adapter: 0 }, 0xFF070606);
             if d.is_null() { return None; }
-            obs_display_add_draw_callback(d, draw, null_mut());
+            obs_display_add_draw_callback(d, draw, if outline { null_mut() } else { 1 as P });
             Some(Preview(d))
         }
     }

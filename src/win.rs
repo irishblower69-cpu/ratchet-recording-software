@@ -236,6 +236,70 @@ pub fn run_hotkeys(f: impl Fn(usize) + Send + 'static) {
     });
 }
 
+// ---- separate preview window that recordings cannot see ----
+static FLOAT: AtomicIsize = AtomicIsize::new(0);
+static FLOAT_AT: Mutex<Option<Area>> = Mutex::new(None);
+thread_local! { static FLOAT_VIEW: std::cell::RefCell<Option<crate::engine::Preview>> = const { std::cell::RefCell::new(None) }; }
+unsafe extern "system" fn float_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match m {
+        WM_SIZE => { let (x, y) = xy(l); FLOAT_VIEW.with_borrow(|v| if let Some(v) = v { v.on(x > 0 && y > 0); if x > 0 && y > 0 { v.size(x as u32, y as u32); } }); }
+        WM_GETMINMAXINFO => { (*(l as *mut MINMAXINFO)).ptMinTrackSize = POINT { x: 260, y: 180 }; }
+        WM_ERASEBKGND => return 1,
+        WM_CLOSE => {
+            let mut p: WINDOWPLACEMENT = std::mem::zeroed();
+            p.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+            if GetWindowPlacement(h, &mut p) != 0 { let r = p.rcNormalPosition; *FLOAT_AT.lock().unwrap() = Some([r.left, r.top, r.right - r.left, r.bottom - r.top]); }
+            // The picture goes before the window it is drawn on.
+            FLOAT_VIEW.with_borrow_mut(|v| *v = None);
+            DestroyWindow(h);
+        }
+        WM_DESTROY => PostQuitMessage(0),
+        _ => return DefWindowProcW(h, m, w, l),
+    }
+    0
+}
+pub fn preview_shown() -> bool { FLOAT.load(SeqCst) != 0 }
+/// Where the preview window was when it closed.
+pub fn preview_at() -> Option<Area> { *FLOAT_AT.lock().unwrap() }
+/// Opens the preview in its own window. It has its own thread, so it keeps running while the app is minimised.
+/// Returns false when this Windows cannot hide it; then nothing opens.
+pub fn preview_open(last: Option<Area>) -> bool {
+    if preview_shown() { return true; }
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || unsafe {
+        let mut r: RECT = std::mem::zeroed();
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut r as *mut RECT as *mut c_void, 0);
+        let on_screen = |a: &Area| a[2] >= 260 && a[3] >= 180 && !MonitorFromRect(&RECT { left: a[0], top: a[1], right: a[0] + a[2], bottom: a[1] + 40 }, MONITOR_DEFAULTTONULL).is_null();
+        let w = (r.right - r.left) / 3;
+        let at = last.filter(on_screen).unwrap_or([r.right - w - 16, r.bottom - w * 9 / 16 - 56, w, w * 9 / 16 + 40]);
+        let h = window("RatchetPreview", Some(float_proc), WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, at, IDC_ARROW);
+        SetWindowTextW(h, wide("Preview (not in your recordings)").as_ptr());
+        let icon = LoadIconW(GetModuleHandleW(null()), 1 as *const u16);
+        for size in [0, 1] { SendMessageW(h, WM_SETICON, size, icon as isize); }
+        let dark = 1i32;
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(h, 20, &dark as *const i32 as *const c_void, 4);
+        // Needs Windows 10 version 2004 or newer. Set before the window is ever shown.
+        if SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE) == 0 { DestroyWindow(h); let _ = tell.send(false); return; }
+        let mut c: RECT = std::mem::zeroed();
+        GetClientRect(h, &mut c);
+        FLOAT_VIEW.with_borrow_mut(|v| *v = crate::engine::Preview::new(h, c.right.max(16) as u32, c.bottom.max(16) as u32, false));
+        FLOAT.store(h as isize, SeqCst);
+        ShowWindow(h, SW_SHOWNOACTIVATE);
+        let _ = tell.send(true);
+        pump();
+        FLOAT.store(0, SeqCst);
+    });
+    told.recv().unwrap_or(false)
+}
+pub fn preview_close() {
+    let h = FLOAT.load(SeqCst);
+    if h == 0 { return; }
+    unsafe { PostMessageW(h as HWND, WM_CLOSE, 0, 0) };
+    for _ in 0..100 { if !preview_shown() { break; } std::thread::sleep(std::time::Duration::from_millis(20)); }
+}
+/// Test only: lets recordings see the window again, to prove that the test would notice it.
+pub fn preview_hidden(on: bool) -> bool { unsafe { SetWindowDisplayAffinity(FLOAT.load(SeqCst) as HWND, if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) != 0 } }
+
 // ---- the preview's own window inside the app window ----
 pub struct Child(pub isize, [i32; 4], bool);
 impl Child {

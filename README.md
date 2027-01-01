@@ -23,6 +23,10 @@ Windows may warn about an unknown publisher, because the program is not signed.
 - **Finds the best encoder in your PC**: NVIDIA, AMD or Intel graphics, or the processor
 - **Speed test** that shows what your PC can record smoothly
 
+## Preview window
+
+**Preview window** on the Studio tab opens the live picture in its own window on top of everything. Recordings and streams cannot see that window, even when they capture the whole screen. Needs Windows 10 version 2004 or newer.
+
 ## Smooth video
 
 Add your own videos on the **Smooth video** tab and get 60 fps versions of them. New in-between frames are drawn on your graphics card, and your original files are never changed.

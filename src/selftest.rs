@@ -79,6 +79,28 @@ pub fn run(s: Arc<Mutex<Studio>>, a: &[String], all: bool) {
         stop(&mut s);
         return say(format!("late {}, skipped {}, {:?}\ndone", st.late, st.skipped, s.note));
     }
+    if a.get(1).is_some_and(|x| x == "preview") {
+        // Records the spot where the preview window is: without it, with it, and with its hiding switched off.
+        let m = s.monitors[0].rect;
+        let at = [m[0] + 60, m[1] + 60, 640, 400];
+        s.cfg.match_source = true; s.cfg.fps = 60; s.cfg.mic.on = false; s.cfg.desktop.on = false;
+        s.sources().clear();
+        s.add(Kind::Area, "Area", "", at);
+        s.add(Kind::Text, "Title", "PREVIEW", [0; 4]);
+        s.apply();
+        for step in ["closed", "hidden", "seen"] {
+            if step == "hidden" { say(format!("opened {}", crate::win::preview_open(Some(at)))); }
+            if step == "seen" { s.cfg.fps = 30; s.apply(); say(format!("hiding off {}", crate::win::preview_hidden(false))); }
+            wait(&mut s, 700);
+            s.toggle_record();
+            wait(&mut s, 1500);
+            let st = s.status();
+            stop(&mut s);
+            say(format!("{step}: late {}, skipped {}, note {:?}, file {:?}", st.late, st.skipped, s.note, s.last_file));
+        }
+        crate::win::preview_close();
+        return say(format!("still open {}, was at {:?}\ndone", crate::win::preview_shown(), crate::win::preview_at()));
+    }
     if a.get(1).is_some_and(|x| x == "long") {
         s.cfg.width = 2560; s.cfg.height = 1440; s.cfg.fps = 165;
         for effort in [1, 0] {

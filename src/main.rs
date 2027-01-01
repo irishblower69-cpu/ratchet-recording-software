@@ -30,6 +30,9 @@ fn main() {
     win::run_hotkeys(move |i| k.lock().unwrap().action(i));
     let page = args.iter().find_map(|a| a.strip_prefix("--page=")).and_then(|x| x.parse().ok()).unwrap_or(0);
     if let Err(e) = ui::run(s.clone(), page) { win::message(&format!("The window could not open: {e}")); }
-    s.lock().unwrap().close();
+    win::preview_close();
+    let mut s = s.lock().unwrap();
+    if let Some(a) = win::preview_at() { s.cfg.preview = Some(a); s.save(); }
+    s.close();
     std::process::exit(0);
 }
