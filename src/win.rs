@@ -23,6 +23,13 @@ pub fn stamp() -> String {
     unsafe { GetLocalTime(&mut t) };
     format!("{:04}-{:02}-{:02} {:02}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
 }
+/// Opens a file with its usual program, or shows it in its folder.
+pub fn open(p: &std::path::Path, folder: bool) {
+    use std::os::windows::process::CommandExt;
+    let mut c = std::process::Command::new("explorer.exe");
+    if folder { c.raw_arg(format!("/select,\"{}\"", p.display())); } else { c.raw_arg(format!("\"{}\"", p.display())); }
+    let _ = c.spawn();
+}
 pub fn free_space(dir: &str) -> Option<u64> {
     let mut n = 0u64;
     let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide(dir).as_ptr(), &mut n, null_mut(), null_mut()) };

@@ -23,6 +23,16 @@ Windows may warn about an unknown publisher, because the program is not signed.
 - **Finds the best encoder in your PC**: NVIDIA, AMD or Intel graphics, or the processor
 - **Speed test** that shows what your PC can record smoothly
 
+## Smooth video
+
+Add your own videos on the **Smooth video** tab and get 60 fps versions of them. New in-between frames are drawn on your graphics card, and your original files are never changed.
+
+- Same size as the video, 720p, 1080p, 1440p or 4K
+- **One graphics card or several together**: they share the work, and a faster card does more of it
+- Scene cuts stay clean, sound is kept, upright phone videos and HDR are handled
+
+![Smooth video](docs/smooth.png)
+
 ![Adding a source](docs/add-source.png)
 
 ## Good to know
@@ -30,6 +40,7 @@ Windows may warn about an unknown publisher, because the program is not signed.
 - Recording faster than your screen refreshes repeats frames. Real 165 fps needs a 165 Hz screen or a game source running that fast.
 - Copy-protected video, such as Netflix, records as a black picture.
 - Tested on an NVIDIA RTX 3060 Ti and on the processor. AMD and Intel encoding is built in but not tested yet.
+- Smooth video needs a graphics card with a current driver. Making a video bigger cannot add detail it never had. Two cards were tested together: an RTX 3060 Ti and a GTX 1660 SUPER.
 - Your stream key is encrypted for your Windows account and never leaves your PC except to the service you stream to.
 
 ## Build it yourself
@@ -40,7 +51,9 @@ Install Rust and the Visual Studio C++ build tools, clone this project into any 
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-The finished app is in the `app` folder. The engine files are copied from OBS Studio 33.0.3 if you have it, otherwise downloaded from this project's first release and checked. Nothing depends on where the folder is.
+The finished app is in the `app` folder. The tools for Smooth video are downloaded from this project's release and checked. `smooth/build-worker.ps1` rebuilds the frame worker from source.
+
+The engine files are copied from OBS Studio 33.0.3 if you have it, otherwise downloaded from this project's first release and checked. Nothing depends on where the folder is.
 
 `python tests/check_portable.py app` looks inside every built file for folders or addresses that belong to one PC.
 

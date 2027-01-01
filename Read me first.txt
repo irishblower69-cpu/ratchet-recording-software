@@ -10,6 +10,9 @@ Hotkeys (change them on the Hotkeys tab):
   Ctrl + Shift + F10   pause or resume
   Ctrl + Shift + F11   save a replay
 
+Smooth video tab: add videos, pick a size and your graphics card or cards, press "Make it smooth".
+The 60 fps copies go to "Smooth 60 fps" in your recordings folder. Your originals are not changed.
+
 Recordings go to the "Recordings" folder next to this one, unless you pick another on the Video tab.
 You can move or copy the folder any time; the app finds its files wherever it is.
 Your settings are in settings.json, and logs has technical notes. Delete both before giving the folder to someone else.

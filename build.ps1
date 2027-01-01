@@ -41,6 +41,17 @@ if ($Obs) {
     Expand-Archive "target\$zip" target\engine -Force
     Get-ChildItem 'target\engine\Ratchet Recording Software' | Where-Object { $_.Name -notin 'Ratchet Recording Software.exe', 'licenses', 'Read me first.txt' } | Copy-Item -Destination app -Recurse -Force
 }
+# The tools behind Smooth video: FFmpeg, RIFE and the frame worker (smooth\build-worker.ps1 makes that one from source).
+$zip = 'smooth-tools-1.zip'
+$sha = '09A889FDB9EAB9692CDF84ECBCA854B210565939A6C6E2BC5D4C50B239D4D414'
+New-Item -ItemType Directory -Force target | Out-Null
+if (-not (Test-Path "target\$zip")) {
+    [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest "https://github.com/irishblower69-cpu/ratchet-recording-software/releases/download/v1.1.0/$zip" -OutFile "target\$zip" -UseBasicParsing
+}
+if ((Get-FileHash "target\$zip" -Algorithm SHA256).Hash -ne $sha) { Remove-Item "target\$zip"; throw 'The Smooth video download was damaged. Run this again.' }
+Expand-Archive "target\$zip" app -Force
 # Microsoft's C++ runtime, so other PCs need nothing installed.
 $crt = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio", "${env:ProgramFiles(x86)}\Microsoft Visual Studio" -Directory -Recurse -Filter 'Microsoft.VC14*.CRT' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*\Redist\MSVC\*\x64\*' -and $_.FullName -notmatch 'onecore|debug' } | Sort-Object { [version]($_.FullName -replace '.*\\MSVC\\([\d.]+)\\.*', '$1') } | Select-Object -Last 1
 if ($crt) { Copy-Item "$($crt.FullName)\*.dll" app -Force } elseif (-not (Test-Path app\vcruntime140.dll)) { Write-Warning 'The C++ runtime files were not found. Other PCs will need the Visual C++ Redistributable.' }

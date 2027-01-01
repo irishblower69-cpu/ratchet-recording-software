@@ -22,6 +22,7 @@ impl Drive {
         let press = |p: Pos2, pressed| Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
         match kind {
             "wait" => self.next = Instant::now() + Duration::from_millis(v.parse().unwrap_or(500)),
+            "drop" => raw.dropped_files.push(DroppedFile { path: Some(v.replace('|', " ").into()), ..Default::default() }),
             "type" => raw.events.push(Event::Text(v.replace('_', " "))),
             "shot" => { self.shot = Some(v.into()); ctx.send_viewport_cmd(ViewportCommand::Screenshot(Default::default())); }
             "drag" => { let (a, b) = (pos2(n[0], n[1]), pos2(n[2], n[3])); self.queue.extend([Event::PointerMoved(a), press(a, true)]); self.queue.extend((1..=8).map(|i| Event::PointerMoved(a + (b - a) * i as f32 / 8.0))); self.queue.push_back(press(b, false)); }

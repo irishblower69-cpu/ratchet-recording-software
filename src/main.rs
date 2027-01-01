@@ -4,6 +4,7 @@ mod drive;
 mod engine;
 mod ffi;
 mod selftest;
+mod smooth;
 mod studio;
 mod ui;
 mod win;
@@ -14,6 +15,7 @@ fn main() {
     unsafe { windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows_sys::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let app = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--smooth") && args.len() > 5 { return smooth::command(&app, &args[1..]); }
     let testing = args.iter().any(|a| a.starts_with("--self-test") || a.starts_with("--drive="));
     if !testing && !win::only_copy() { return; }
     let s = match studio::Studio::new(&app) {

@@ -63,13 +63,14 @@ pub struct Config {
     pub desktop: Sound, pub mic: Sound,
     pub replay_secs: i64,
     pub keys: [(usize, u32); 4],
+    pub smooth: crate::smooth::Choice,
 }
 impl Default for Config {
     fn default() -> Self {
         Config { scenes: vec![], scene: 0, next_id: 1, match_source: false, width: 1920, height: 1080, fps: 60, encoder: "auto".into(), rate: 0, quality: 20, mbps: 60, effort: 1,
             folder: String::new(), format: "mp4".into(), split_min: 0, audio_kbps: 192, separate_tracks: false,
             service: 0, server: String::new(), key: String::new(), stream_encoder: "auto".into(), stream_kbps: 6000, stream_height: 1080,
-            desktop: Sound::default(), mic: Sound::default(), replay_secs: 30, keys: [(4, 0x78), (4, 0x79), (4, 0x7A), (0, 0)] }
+            desktop: Sound::default(), mic: Sound::default(), replay_secs: 30, keys: [(4, 0x78), (4, 0x79), (4, 0x7A), (0, 0)], smooth: Default::default() }
     }
 }
 /// name, server, note
@@ -219,6 +220,7 @@ impl Studio {
     pub fn sources(&mut self) -> &mut Vec<Src> { let i = self.cfg.scene; &mut self.cfg.scenes[i].sources }
     /// The app whose sound replaces the desktop sound in this scene.
     pub fn own_sound(&self) -> Option<&str> { self.cfg.scenes[self.cfg.scene].sources.iter().find(|s| s.visible && s.own_sound).map(|s| s.name.as_str()) }
+    pub fn app(&self) -> std::path::PathBuf { self.dir.clone() }
     pub fn busy(&self) -> bool { self.rec.is_some() || self.live.is_some() || self.replay.is_some() || TESTING.load(Relaxed) }
 
     fn wanted_canvas(&self) -> (u32, u32) {

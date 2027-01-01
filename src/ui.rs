@@ -1,6 +1,7 @@
 //! The window: OBS-style layout, drawn like the DeadRAC in-game menu.
 use crate::engine::{fit, Preview, OUTLINE};
 use crate::studio::*;
+use crate::smooth::{self, Smooth, State};
 use crate::win;
 use eframe::egui::*;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -104,18 +105,18 @@ fn combo(ui: &mut Ui, id: &str, v: &mut String, all: &[(String, String)], width:
     ComboBox::from_id_salt(id).width(width).selected_text(now).truncate().show_ui(ui, |ui| for (n, x) in all { ui.selectable_value(v, x.clone(), n); });
     *v != old
 }
-fn clock(s: f64) -> String { let s = s as u64; format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) }
+pub fn clock(s: f64) -> String { let s = s as u64; format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) }
 fn size(b: u64) -> String { if b > 1 << 40 { format!("{:.1} TB", b as f64 / 1e12) } else if b >= 1_000_000_000 { format!("{:.1} GB", b as f64 / 1e9) } else { format!("{:.0} MB", b as f64 / 1e6) } }
 fn key_name(k: u32) -> String { match k { 0 => "Off".into(), 0x70..=0x7B => format!("F{}", k - 0x6F), 0x2D => "Insert".into(), 0x24 => "Home".into(), 0x23 => "End".into(), 0x21 => "Page Up".into(), 0x22 => "Page Down".into(), 0x13 => "Pause".into(), k => char::from_u32(k).unwrap_or('?').to_string() } }
 pub fn hotkeys(c: &Config) -> Vec<(u32, u32)> { c.keys.iter().map(|k| (win::MODS[k.0.min(5)].1, k.1)).collect() }
 
-enum Msg { Window(Option<String>), Area(Option<win::Area>), Folder(String), Image(String) }
+enum Msg { Window(Option<String>), Area(Option<win::Area>), Folder(String), Image(String), Videos(Vec<std::path::PathBuf>), SmoothFolder(String) }
 #[derive(Clone)]
 struct Draft { src: Src, targets: Vec<(String, String)>, new: bool }
 
 struct App {
-    s: Arc<Mutex<Studio>>, page: usize, child: Option<win::Child>, view: Option<Preview>, sel: Option<u64>, draft: Option<Draft>, key: Option<String>, show_key: bool,
-    tx: Sender<Msg>, rx: Receiver<Msg>, drag: Option<bool>, sounds: Vec<Vec<(String, String)>>, rename: Option<(usize, String)>, dirty: bool, closing: bool, ask_close: bool, sure: Option<(u8, u64)>, seen: std::time::Instant,
+    smooth: Arc<Smooth>, s: Arc<Mutex<Studio>>, page: usize, child: Option<win::Child>, view: Option<Preview>, sel: Option<u64>, draft: Option<Draft>, key: Option<String>, show_key: bool,
+    tx: Sender<Msg>, rx: Receiver<Msg>, drag: Option<bool>, sounds: Vec<Vec<(String, String)>>, rename: Option<(usize, String)>, dirty: bool, closing: bool, looked: bool, ask_close: bool, sure: Option<(u8, u64)>, seen: std::time::Instant,
     #[cfg(feature = "drive")]
     drive: Option<crate::drive::Drive>,
 }
@@ -135,7 +136,7 @@ pub fn run(s: Arc<Mutex<Studio>>, page: usize) -> eframe::Result {
         let child = match cc.window_handle().map(|h| h.as_raw()) { Ok(RawWindowHandle::Win32(h)) => Some(win::Child::new(h.hwnd.get())), _ => None };
         let view = child.as_ref().and_then(|c| Preview::new(c.0 as *mut _, 16, 16));
         let (tx, rx) = channel();
-        Ok(Box::new(App { s, page, child, view, sel: None, draft: None, key: None, show_key: false, tx, rx, drag: None, sounds: vec![], rename: None, dirty: true, closing: false, ask_close: false, sure: None, seen: std::time::Instant::now(),
+        Ok(Box::new(App { smooth: Default::default(), s, page, child, view, sel: None, draft: None, key: None, show_key: false, tx, rx, drag: None, sounds: vec![], rename: None, dirty: true, closing: false, looked: false, ask_close: false, sure: None, seen: std::time::Instant::now(),
             #[cfg(feature = "drive")]
             drive: crate::drive::Drive::new() }))
     }))
@@ -143,7 +144,10 @@ pub fn run(s: Arc<Mutex<Studio>>, page: usize) -> eframe::Result {
 fn look(ctx: &Context) {
     let mut f = FontDefinitions::empty();
     for (n, b) in [("inter", &include_bytes!("../assets/Inter-Regular.ttf")[..]), ("semi", &include_bytes!("../assets/Inter-SemiBold.ttf")[..]), ("orbitron", &include_bytes!("../assets/Orbitron.ttf")[..])] { f.font_data.insert(n.into(), Arc::new(FontData::from_static(b))); }
-    for (fam, n) in [(FontFamily::Proportional, "inter"), (FontFamily::Monospace, "inter"), (FontFamily::Name("strong".into()), "semi"), (FontFamily::Name("title".into()), "orbitron")] { f.families.insert(fam, vec![n.into(), "inter".into()]); }
+    // File and window names can hold letters our fonts lack. Windows' own fonts fill in.
+    let win = std::env::var("WINDIR").unwrap_or("C:\\Windows".into());
+    let extra: Vec<String> = ["msyh.ttc", "malgun.ttf", "seguisym.ttf"].iter().filter_map(|n| { let b = std::fs::read(format!("{win}\\Fonts\\{n}")).ok()?; f.font_data.insert(n.to_string(), Arc::new(FontData::from_owned(b))); Some(n.to_string()) }).collect();
+    for (fam, n) in [(FontFamily::Proportional, "inter"), (FontFamily::Monospace, "inter"), (FontFamily::Name("strong".into()), "semi"), (FontFamily::Name("title".into()), "orbitron")] { f.families.insert(fam, [n.into(), "inter".into()].into_iter().chain(extra.iter().cloned()).collect()); }
     ctx.set_fonts(f);
     ctx.set_theme(Theme::Dark);
     ctx.all_styles_mut(|s| {
@@ -162,12 +166,13 @@ fn look(ctx: &Context) {
     });
 }
 
-const TABS: [(&str, &str); 6] = [
+const TABS: [(&str, &str); 7] = [
     ("Studio", "Arrange what gets recorded, then record or go live."),
     ("Video", "Size, frame rate, quality and where recordings are saved."),
     ("Stream", "Where you go live and how much upload speed it uses."),
     ("Audio", "Which speakers and microphone are recorded."),
     ("Hotkeys", "Keys that work even while a game is in front."),
+    ("Smooth video", "Turn your videos into smooth 60 fps."),
     ("Speed test", "Find out what this PC can record smoothly."),
 ];
 
@@ -190,10 +195,12 @@ impl eframe::App for App {
                     d.src.target = same.unwrap_or_else(|| { d.targets.insert(0, (format!("{}  ({})", p.0, p.1.trim_end_matches(".exe")), w.clone())); w });
                 } }
                 Msg::Folder(f) => { s.cfg.folder = f; self.dirty = true; }
+                Msg::Videos(f) => self.smooth.add(&s.app(), f),
+                Msg::SmoothFolder(f) => { s.cfg.smooth.folder = f; s.save(); }
                 Msg::Image(f) => if let Some(d) = &mut self.draft { d.src.target = f; },
             }
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.closing && s.busy() { ctx.send_viewport_cmd(ViewportCommand::CancelClose); self.ask_close = true; }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.closing && (s.busy() || self.smooth.running.load(Relaxed)) { ctx.send_viewport_cmd(ViewportCommand::CancelClose); self.ask_close = true; }
 
         TopBottomPanel::top("top").frame(Frame::new().fill(INK).inner_margin(Margin { left: 16, right: 16, top: 10, bottom: 8 })).show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -219,18 +226,20 @@ impl eframe::App for App {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.set_max_width(ui.available_width().min(1100.0));
                 if self.draft.is_some() { self.source_page(ui, s, ctx); return; }
-                match self.page { 1 => self.video_page(ui, s), 2 => self.stream_page(ui, s), 3 => self.audio_page(ui, s, &st), 4 => self.keys_page(ui, s), _ => self.test_page(ui, s, &arc) }
+                match self.page { 1 => self.video_page(ui, s), 2 => self.stream_page(ui, s), 3 => self.audio_page(ui, s, &st), 4 => self.keys_page(ui, s), 5 => self.smooth_page(ui, s), _ => self.test_page(ui, s, &arc) }
             });
         });
         if self.ask_close {
             Modal::new(Id::new("close")).show(ctx, |ui| {
                 ui.set_width(380.0);
                 heading(ui, "Close the app?");
-                ui.label("A recording, replay or stream is still running. Closing ends it. The recording is finished and saved first.");
+                let busy = s.busy();
+                if busy { ui.label("A recording, replay or stream is still running. Closing ends it. The recording is finished and saved first."); }
+                if self.smooth.running.load(Relaxed) { ui.label("A video is still being made smooth. Closing stops it, and that video starts over next time. Your original file is not touched."); }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if button(ui, "Keep running", Look::Main, Vec2::ZERO).clicked() { self.ask_close = false; }
-                    if button(ui, "End and close", Look::Danger, Vec2::ZERO).clicked() { self.closing = true; ctx.send_viewport_cmd(ViewportCommand::Close); }
+                    if button(ui, "End and close", Look::Danger, Vec2::ZERO).clicked() { self.closing = true; self.smooth.stop_and_wait(); ctx.send_viewport_cmd(ViewportCommand::Close); }
                 });
             });
         }
@@ -581,6 +590,78 @@ impl App {
         });
         if hit { win::set_hotkeys(hotkeys(&s.cfg)); self.dirty = true; }
     }
+    fn smooth_page(&mut self, ui: &mut Ui, s: &mut Studio) {
+        let (app, on) = (s.app(), self.smooth.running.load(Relaxed));
+        let dropped: Vec<_> = ui.ctx().input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+        if !dropped.is_empty() { self.smooth.add(&app, dropped); }
+        let cards = self.smooth.cards.try_lock().ok().and_then(|c| c.clone());
+        if cards.is_none() && !self.looked { self.looked = true; let (m, a) = (self.smooth.clone(), app.clone()); std::thread::spawn(move || { m.find_cards(&a); }); }
+        let items = self.smooth.items.lock().unwrap().clone();
+        let folder = if s.cfg.smooth.folder.is_empty() { std::path::Path::new(&s.cfg.folder).join("Smooth 60 fps") } else { s.cfg.smooth.folder.clone().into() };
+        let waiting = items.iter().filter(|x| x.state == State::Waiting).count();
+        let mut hit = false;
+        card(ui, "Your videos", |ui| {
+            ui.horizontal(|ui| {
+                if button(ui, "Add videos", if items.is_empty() { Look::Main } else { Look::Plain }, vec2(130.0, 36.0)).clicked() {
+                    let (tx, x) = (self.tx.clone(), ui.ctx().clone());
+                    std::thread::spawn(move || if let Some(f) = rfd::FileDialog::new().set_title("Choose one or more videos").add_filter("Videos", &["mp4", "mkv", "mov", "avi", "webm", "m4v", "wmv", "flv", "ts", "m2ts", "mts", "mpg", "mpeg", "3gp", "vob", "ogv"]).add_filter("All files", &["*"]).pick_files() { let _ = tx.send(Msg::Videos(f)); x.request_repaint(); });
+                }
+                if on { if button(ui, "Stop", Look::Danger, vec2(150.0, 36.0)).clicked() { self.smooth.stop(); } }
+                else if waiting > 0 && ui.add_enabled_ui(cards.is_some(), |ui| button(ui, if waiting > 1 { "Make them smooth" } else { "Make it smooth" }, Look::Main, vec2(150.0, 36.0))).inner.clicked() { self.smooth.start(&app, s.cfg.smooth.clone(), folder.clone()); }
+                if items.is_empty() { say(ui, "Or drag them onto this window. Your original files are never changed."); }
+                else if !on && button(ui, "Clear the list", Look::Plain, vec2(0.0, 36.0)).clicked() { self.smooth.items.lock().unwrap().clear(); }
+            });
+            if on { say(ui, "You can keep using the app. Games and recordings may run slower meanwhile."); }
+            else if waiting > 0 && s.busy() { ui.label(RichText::new("You are recording or live. Making videos smooth now can cause missed frames there.").color(AMBER).size(13.0)); }
+            for x in &items {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.allocate_ui_with_layout(vec2((ui.available_width() - 190.0).max(200.0), 40.0), Layout::top_down(Align::Min), |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.add(Label::new(RichText::new(x.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).font(strong(14.5))).truncate());
+                        let (t, c) = match &x.state { State::Waiting => (x.about.clone(), SOFT), State::Working => (format!("{:.0}%  {}", x.part * 100.0, x.line), GOLD), State::Done(_) => (x.line.clone(), GOLD), State::Failed(e) => (e.clone(), ERR) };
+                        ui.label(RichText::new(t).color(c).size(13.0));
+                        if x.state == State::Working { let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover()); cut(ui.painter(), r, INK, Stroke::NONE, 4.0); ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(r.width() * x.part, r.height())), 1.0, AMBER); }
+                    });
+                    match &x.state {
+                        State::Done(p) => { if button(ui, "Play", Look::Plain, Vec2::ZERO).clicked() { win::open(p, false); } if button(ui, "Show file", Look::Plain, Vec2::ZERO).clicked() { win::open(p, true); } }
+                        State::Working => {}
+                        _ => if button(ui, "Remove", Look::Plain, Vec2::ZERO).clicked() { self.smooth.items.lock().unwrap().retain(|i| i.id != x.id); }
+                    }
+                });
+            }
+        });
+        ui.add_enabled_ui(!on, |ui| {
+            card(ui, "New video", |ui| {
+                let c = &mut s.cfg.smooth;
+                row(ui, "Size", "The picture keeps its shape. A bigger size is enlarged carefully, but it cannot add detail the video never had.", |ui| { hit |= pick(ui, &mut c.height, &[(0, "Same as the video"), (720, "720p"), (1080, "1080p"), (1440, "1440p"), (2160, "4K")]); });
+                row(ui, "Save in", "", |ui| {
+                    if button(ui, "Change", Look::Plain, Vec2::ZERO).clicked() { let (tx, x) = (self.tx.clone(), ui.ctx().clone()); std::thread::spawn(move || if let Some(f) = rfd::FileDialog::new().pick_folder() { let _ = tx.send(Msg::SmoothFolder(f.to_string_lossy().into_owned())); x.request_repaint(); }); }
+                    ui.add(Label::new(folder.to_string_lossy()).truncate());
+                });
+            });
+            card(ui, "Graphics cards", |ui| {
+                let c = &mut s.cfg.smooth;
+                match &cards {
+                    None => { ui.horizontal(|ui| { ui.spinner(); ui.label("Looking for graphics cards..."); }); }
+                    Some(v) if v.is_empty() => { ui.label(RichText::new("No graphics card that can do this was found. Update the graphics driver, then open the app again.").color(ERR)); }
+                    Some(v) => {
+                        let now = smooth::chosen(c, v);
+                        if v.len() > 1 { row(ui, "Use", if c.several { "The cards share the work, and a faster card does more of it." } else { "The other cards stay free for games and recording." }, |ui| { hit |= pick(ui, &mut c.several, &[(false, "One card"), (true, "Several together")]); }); }
+                        row(ui, if c.several && v.len() > 1 { "Cards" } else { "Card" }, "", |ui| { ui.vertical(|ui| for x in v {
+                            let mut yes = now.contains(x);
+                            let name = if x.built_in { format!("{}  (built in, slower)", x.name) } else { x.name.clone() };
+                            if c.several && v.len() > 1 {
+                                // The last one stays ticked: something has to do the work.
+                                if ui.add_enabled(!(yes && now.len() == 1), Checkbox::new(&mut yes, name)).changed() { c.skip = v.iter().filter(|y| if *y == x { !yes } else { !now.contains(y) }).map(|y| y.name.clone()).collect(); hit = true; }
+                            } else if ui.radio(yes, name).clicked() { c.card = x.name.clone(); hit = true; }
+                        }); });
+                    }
+                }
+            });
+        });
+        if hit { s.save(); }
+    }
     fn test_page(&mut self, ui: &mut Ui, s: &mut Studio, arc: &Arc<Mutex<Studio>>) {
         let on = TESTING.load(Relaxed);
         card(ui, "What can this PC record?", |ui| {
@@ -594,6 +675,6 @@ impl App {
             if on { ui.horizontal(|ui| { ui.spinner(); ui.label("Working on the next one..."); }); }
             say(ui, "Too heavy? Set Effort to Lightest, or pick a lower size or frame rate on the Video tab. A running game also needs some of the graphics card.");
         });
-        card(ui, "About", |ui| say(ui, &format!("Ratchet Recording Software {} by the DeadRAC project. Capture and streaming use the OBS engine {} (GPL v2). Not made or endorsed by the OBS Project.", env!("CARGO_PKG_VERSION"), s.e.version)));
+        card(ui, "About", |ui| say(ui, &format!("Ratchet Recording Software {} by the DeadRAC project. Capture and streaming use the OBS engine {} (GPL v2). Smooth video uses RIFE and FFmpeg. Not made or endorsed by the OBS Project.", env!("CARGO_PKG_VERSION"), s.e.version)));
     }
 }
